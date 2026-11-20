@@ -1,0 +1,18 @@
+:root { font-family: Inter, system-ui, sans-serif; color: #15352b; background: #edf4ee; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 32rem; min-height: 100vh; margin: auto; padding: 1.5rem clamp(1rem,5vw,2rem) 3rem; background: #fcfdf9; }
+header { display: flex; align-items: center; gap: .65rem; font-size: 1.35rem; font-weight: 750; }
+.mark { padding: .2rem .65rem; background: #094d3c; color: white; border-radius: .6rem; }
+aside { margin: 1rem 0 2.4rem; color: #476454; font-size: .88rem; }
+h1 { font-size: clamp(2rem,8vw,3rem); line-height: 1.05; letter-spacing: -.045em; margin-bottom: .75rem; }
+h2 { margin: 0; font-size: 1.2rem; }
+article { background: white; border: 1px solid #c7d8cb; border-radius: 1rem; padding: 1.25rem; margin: 1rem 0; }
+p { line-height: 1.55; }
+strong { font-size: 1.25rem; }
+a { color: #07533b; display: block; padding: .7rem 0; }
+button,.action { display: block; width: 100%; padding: .9rem; font: inherit; font-weight: 650; text-align: center; text-decoration: none; background: #08523c; color: white; border: 0; border-radius: .7rem; cursor: pointer; }
+.secondary { margin-top: .75rem; background: transparent; color: #07533b; }
+.ticket { background: #e4f3e8; }
+.code { display: block; font-size: 2rem; letter-spacing: .08em; }
+:focus-visible { outline: 3px solid #956700; outline-offset: 3px; }
