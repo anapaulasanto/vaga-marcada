@@ -1,76 +1,179 @@
-import { useState } from 'react'
-import { HashRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
-import ParkingOptions, { parkingLots } from './ParkingOptions'
+import { useEffect, useRef, useState } from 'react'
+import { Card } from '@radix-ui/themes'
+import { Clock3, MapPin, SquareParking } from 'lucide-react'
+import { HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { createReservation, currentReservation, initialState, isActive, readDemo, writeDemo } from './demoReservation.js'
+import Home from './Home.jsx'
+import ParkingDetails from './ParkingDetails.jsx'
+import ParkingOptions from './ParkingOptions.jsx'
+import Reservation from './Reservation.jsx'
+import RouteAction from './RouteAction.jsx'
+import { describeTrip, fortalezaNow, isPast, shiftTime } from './trip.js'
+import { Action, BackLink, PageTitle } from './ui.jsx'
 
-const storageKey = 'vaga-marcada.demo.v1'
-
-function readStatus() {
-  try {
-    const value = sessionStorage.getItem(storageKey)
-    return ['pending', 'confirmed'].includes(value) ? value : null
-  } catch {
-    return null
-  }
+function Arrival({ trip }) {
+  const lot = trip.lots.find(lot => !lot.reservable)
+  return (
+    <section className="mx-auto max-w-xl">
+      <BackLink to="/opcoes">Voltar às opções</BackLink>
+      <PageTitle>{lot.name}</PageTitle>
+      <p className="mt-3 flex items-center gap-2 font-bold text-pine">
+        <Clock3 size={19} aria-hidden="true" /> Entrada por ordem de chegada
+      </p>
+      <div className="mt-6 grid gap-4">
+        <Card className="vm-card">
+          <div className="flex items-start gap-3">
+            <span className="icon-tile"><MapPin size={21} aria-hidden="true" /></span>
+            <div>
+              <h2 className="text-lg font-extrabold tracking-tight">{trip.destination.street}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Consulte o atendente na entrada. Ele verifica na hora se há vagas disponíveis.
+              </p>
+            </div>
+          </div>
+          <RouteAction street={trip.destination.street} />
+        </Card>
+        <ParkingDetails trip={trip} lot={lot} heading="Resumo do estacionamento" />
+        <Card className="vm-card grid gap-2">
+          <h2 className="text-lg font-extrabold">Encontrou o estacionamento lotado?</h2>
+          <p className="text-sm leading-relaxed text-muted">Volte à comparação para ver as alternativas para o seu destino.</p>
+          <Action to="/opcoes" appearance="secondary">Ver outra opção</Action>
+        </Card>
+      </div>
+    </section>
+  )
 }
 
 function Demo() {
   const navigate = useNavigate()
-  const [status, setStatus] = useState(readStatus)
+  const { pathname } = useLocation()
+  const main = useRef(null)
+  const [demo, setDemo] = useState(readDemo)
+  const [clock, setClock] = useState(Date.now)
+  const { search } = demo
+  const reservation = currentReservation(demo.reservation, clock)
+  const trip = describeTrip(search)
+  const bookedTrip = describeTrip(reservation?.trip)
+  const reservationStatus = pathname === '/reserva' ? reservation?.status : null
+  const hasReservation = isActive(reservation)
+  const reservationMatchesSearch = hasReservation && ['destination', 'date', 'time', 'hours']
+    .every(field => reservation.trip[field] === search?.[field])
+  const reservableLot = trip?.lots.find(lot => lot.reservable)
+  const bookingDeadline = reservableLot && shiftTime(search.date, search.time, reservableLot.graceMinutes)
+  const bookingClosed = bookingDeadline && isPast(bookingDeadline.date, bookingDeadline.time, fortalezaNow(clock))
 
-  function updateStatus(value) {
-    setStatus(value)
-    try {
-      if (value) sessionStorage.setItem(storageKey, value)
-      else sessionStorage.removeItem(storageKey)
-    } catch {
-      // A demonstração também funciona com armazenamento desativado.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    main.current?.querySelector('h1')?.focus({ preventScroll: true })
+  }, [pathname, reservationStatus])
+
+  useEffect(() => {
+    writeDemo(demo)
+  }, [demo])
+
+  useEffect(() => {
+    function updateClock() {
+      setClock(Date.now())
     }
+    const polling = window.setInterval(updateClock, 15000)
+    const deadline = demo.reservation?.status === 'pending'
+      ? window.setTimeout(updateClock, Math.max(0, demo.reservation.expiresAt - Date.now()))
+      : undefined
+    window.addEventListener('focus', updateClock)
+    return () => {
+      window.clearInterval(polling)
+      window.clearTimeout(deadline)
+      window.removeEventListener('focus', updateClock)
+    }
+  }, [demo.reservation])
+
+  function submitSearch(fields) {
+    setClock(Date.now())
+    setDemo({ search: fields, reservation: currentReservation(demo.reservation) })
+    navigate('/opcoes')
   }
 
   function selectLot(lot) {
+    if (!lot.openForTrip) return
     if (!lot.reservable) return navigate('/chegada')
-    if (!status) updateStatus('pending')
+    const latest = currentReservation(demo.reservation)
+    if (!isActive(latest)) {
+      if (isPast(bookingDeadline.date, bookingDeadline.time)) {
+        setClock(Date.now())
+        return
+      }
+      setDemo({ search, reservation: createReservation(search) })
+    }
     navigate('/reserva')
   }
 
+  function changeStatus(status) {
+    const latest = currentReservation(demo.reservation)
+    if (latest?.status === 'pending' || (latest?.status === 'confirmed' && status === 'cancelled')) {
+      setDemo({ search, reservation: { ...latest, status } })
+    }
+    setClock(Date.now())
+  }
+
+  function extend(hours) {
+    const latest = currentReservation(demo.reservation)
+    if (latest?.status !== 'confirmed') return
+    const updated = { ...latest.trip, hours }
+    if (!describeTrip(updated)?.lots.some(lot => lot.reservable && lot.openForTrip)) return
+    setDemo({ search, reservation: { ...latest, trip: updated } })
+  }
+
+  function alternatives() {
+    const previousTrip = reservation.trip
+    const fields = isPast(previousTrip.date, previousTrip.time)
+      ? { ...previousTrip, ...fortalezaNow(), mode: 'now', planning: null }
+      : previousTrip
+    submitSearch(fields)
+  }
+
   function restart() {
-    updateStatus(null)
+    setDemo(initialState)
     navigate('/', { replace: true })
   }
 
-  return <main>
-    <header><span className="mark" aria-hidden="true">P</span> Vaga Marcada</header>
-    <aside>Demonstração · Locais e reservas simulados</aside>
-    <Routes>
-      <Route path="/" element={<>
-        <h1>Planeje sua chegada</h1>
-        <p>Consulta às 14h no Centro de Fortaleza.</p>
-        <article><h2>Rua Senador Pompeu</h2><p>Período de estacionamento</p><strong>13h40 às 15h40</strong></article>
-        <Link className="action" to="/opcoes">Ver estacionamentos</Link>
-        {status && <Link to="/reserva">Acompanhar minha reserva</Link>}
-      </>}/>
-      <Route path="/opcoes" element={<ParkingOptions options={parkingLots} onSelect={selectLot}/>}/>
-      <Route path="/chegada" element={<>
-        <h1>Estacionamento A</h1><article><h2>Entrada por ordem de chegada</h2>
-        <p>Entre pela Rua Senador Pompeu e consulte o atendente na entrada. A disponibilidade é verificada na hora.</p>
-        <strong>R$ 12,00 pelas 2 horas</strong></article><Link to="/opcoes">Voltar às opções</Link>
-      </>}/>
-      <Route path="/reserva" element={status ? <>
-        <h1 aria-live="polite">{status === 'pending' ? 'Aguardando confirmação' : 'Vaga confirmada'}</h1>
-        <article><h2>Estacionamento B</h2><p>13h40 às 15h40</p><strong>R$ 15,00 no total</strong></article>
-        {status === 'pending' ? <>
-          <p>O pedido está aguardando o aceite do estacionamento.</p>
-          <button onClick={() => updateStatus('confirmed')}>Simular aceite do estacionamento</button>
-        </> : <article className="ticket"><h2>Ao chegar</h2>
-          <p>Entre pelo portão azul na Rua Senador Pompeu. Mostre o código ao atendente para ele indicar sua vaga.</p>
-          <strong className="code">VM-204</strong></article>}
-        <button className="secondary" onClick={restart}>Reiniciar demonstração</button>
-      </> : <Navigate replace to="/"/>}/>
-      <Route path="*" element={<Navigate replace to="/"/>}/>
-    </Routes>
-  </main>
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto max-w-280 px-4 py-3 sm:px-7 sm:py-4">
+          <Link to="/" className="inline-flex min-h-11 items-center gap-2 rounded-xl font-extrabold tracking-[-.045em] whitespace-nowrap sm:gap-2.5 sm:text-lg">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-pine text-lime min-[360px]:size-9 sm:size-10">
+              <SquareParking size={23} aria-hidden="true" />
+            </span>
+            Vaga Marcada
+          </Link>
+        </div>
+      </header>
+
+      <main ref={main} className="mx-auto w-full max-w-280 flex-1 px-4 pt-5 pb-7 sm:px-7 sm:pt-9 sm:pb-11">
+        <Routes>
+          <Route path="/" element={<Home savedSearch={search} reservation={reservation} onSearch={submitSearch} />} />
+          <Route path="/opcoes" element={trip
+            ? <ParkingOptions trip={trip} onSelect={selectLot} hasReservation={hasReservation}
+                reservationMatchesSearch={reservationMatchesSearch} bookingClosed={bookingClosed} />
+            : <Navigate replace to="/" />} />
+          <Route path="/chegada" element={trip ? <Arrival trip={trip} /> : <Navigate replace to="/" />} />
+          <Route path="/reserva" element={bookedTrip
+            ? <Reservation key={reservation.code} trip={bookedTrip} reservation={reservation} hasSearch={Boolean(trip)}
+                onStatus={changeStatus} onExtend={extend} onAlternatives={alternatives} onRestart={restart} />
+            : <Navigate replace to="/" />} />
+          <Route path="*" element={<Navigate replace to="/" />} />
+        </Routes>
+      </main>
+
+      <footer className="mx-auto w-full max-w-280 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7">
+        <p className="border-t border-line pt-4 text-center text-xs font-semibold text-muted">
+          Locais e reservas simulados. Sem cobranças reais.
+        </p>
+      </footer>
+    </div>
+  )
 }
 
 export default function App() {
-  return <HashRouter><Demo/></HashRouter>
+  return <HashRouter><Demo /></HashRouter>
 }

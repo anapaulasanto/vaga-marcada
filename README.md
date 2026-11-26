@@ -1,17 +1,51 @@
 # Vaga Marcada
 
-Demonstração mobile para o projeto de Empreendedorismo da Unichristus. O motorista compara duas opções próximas de uma consulta no Centro de Fortaleza e pode solicitar uma reserva. A confirmação aparece após o aceite simulado do estacionamento.
+O Vaga Marcada é um protótipo web para quem precisa estacionar perto de um compromisso com hora marcada. A aplicação ajuda o motorista a comparar o custo total e a caminhada até o destino, planejar a chegada e experimentar o fluxo de reserva de uma vaga.
 
-## Executar
+**[Testar a aplicação](https://vaga-marcada-piloto.pages.dev/)**
 
-Com Node.js 22.12 ou superior, execute `npm ci` e `npm run dev`. Para testar em um celular na mesma rede, use `npm run dev -- --host 0.0.0.0` e abra o endereço de rede informado pelo Vite. Para gerar a versão estática, execute `npm run build`. A pasta de publicação é `dist/`.
+![Tela inicial do Vaga Marcada com o formulário de busca](docs/vaga-marcada.jpg)
 
-## Contexto para continuar no Codex
+## Como funciona
 
-A experiência que motivou a ideia foi um atraso de 15 minutos para uma consulta no Duets, no Cocó. O cenário demonstrativo no Centro é fictício. Público inicial: motoristas com compromisso marcado. Uma entrevistada preferiu R$ 15 com reserva a R$ 12 por ordem de chegada em uma escolha hipotética. A entrevista com o segundo usuário e a validação com operadores estão pendentes. O Demo Day de 26/11/2026 serve para receber feedback antes do pitch de 02/12/2026.
+1. Digite **Centro** ou selecione a busca recente para a Rua Senador Pompeu, em Fortaleza.
+2. Use **Estacionar agora** ou informe a data e a hora do compromisso em **Planejar horário**. O app sugere quando estacionar com base na caminhada e na folga escolhida.
+3. Compare os estacionamentos pelo preço total e pelo tempo a pé. Abra o mapa ilustrativo para visualizar as opções.
+4. Escolha uma opção por ordem de chegada ou solicite uma reserva. Use os controles da demonstração para simular aceite, recusa ou expiração.
+5. Após o aceite, abra **Minha vaga** para consultar o código de reserva e seu QR Code fictício, salvar o comprovante e escolher um app de mapas para traçar a rota até a rua indicada. O QR Code contém somente o identificador de demonstração em texto.
 
-O fluxo roda sem chaves de API. A demonstração usa um período fixo de duas horas; o código VM-204, o aceite e a disponibilidade são simulados. O navegador mantém a reserva na sessão. Não há cobrança nem comunicação com operadores. Próximo teste: observar se a pessoa entende quando sua vaga foi confirmada e o que fazer ao chegar.
+Os cartões informam horários de funcionamento, tolerância de chegada, custo da hora adicional, altura máxima e condições de acesso. A reserva também permite consultar alternativas, simular uma extensão ou cancelar.
 
-## Origem do código
+## Escopo do piloto
 
-Adaptado de [Rota Segura](https://github.com/anapaulasanto/rota-segura), de Ana Paula (revisão 7fc66a8). Reutiliza a inicialização React em src/main.jsx, a estrutura React Router e o padrão de seleção de cartões de CardRouteOptions. O fluxo de reserva foi desenvolvido para este projeto. O carregamento global de Maps, o login e o chat Gemini ficaram fora desta versão.
+O projeto foi desenvolvido para a disciplina de Empreendedorismo da Unichristus. O piloto usa dados fictícios de estacionamento, disponibilidade, tarifas e reservas. A busca e a última reserva ficam armazenadas no navegador. A aplicação funciona sem servidor próprio, chaves de API, cobranças ou integração com operadores.
+
+## Tecnologias
+
+- **React e React Router** para a interface e a navegação.
+- **Vite** para desenvolvimento e compilação.
+- **Tailwind CSS, Radix Themes e Lucide** para estilos, componentes e ícones.
+- **qrcode.react** para gerar o QR Code no navegador.
+- **Cloudflare Pages** para a hospedagem estática do piloto.
+
+## Executar localmente
+
+Use Node.js 22.12 ou superior.
+
+```bash
+npm ci
+npm run dev
+```
+
+Abra o endereço mostrado pelo Vite, normalmente `http://localhost:5173`. No PowerShell, use `npm.cmd` se a execução de scripts estiver bloqueada.
+
+Para gerar os arquivos de produção em `dist/` e visualizá-los localmente:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Créditos
+
+Desenvolvido por Ana Paula. O projeto aproveita a estrutura inicial de navegação e o padrão dos cartões do [Rota Segura](https://github.com/anapaulasanto/rota-segura), revisão `7fc66a8`. O fluxo de planejamento e reserva foi criado para o Vaga Marcada.
