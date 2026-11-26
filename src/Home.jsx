@@ -7,8 +7,14 @@ import { Action } from './ui.jsx'
 const steps = [
   { icon: MapPin, label: 'Informe seu destino', text: 'Escolha onde vai e por quanto tempo precisa estacionar.' },
   { icon: ListChecks, label: 'Compare as opções', text: 'Veja o preço total, a caminhada e como funciona a entrada.' },
-  { icon: CalendarCheck, label: 'Acompanhe sua reserva', text: 'Se solicitar uma vaga, aguarde o aceite para receber o código de entrada.' },
+  { icon: CalendarCheck, label: 'Acompanhe sua reserva', text: 'Após o aceite, simule o pagamento para receber o código de entrada.' },
 ]
+
+const reservationMessages = {
+  confirmed: 'Você tem uma vaga confirmada',
+  pending: 'Você tem um pedido aguardando confirmação',
+  awaiting_payment: 'Você tem um pagamento pendente',
+}
 
 export default function Home({ savedSearch, reservation, onSearch }) {
   const now = fortalezaNow()
@@ -72,7 +78,7 @@ export default function Home({ savedSearch, reservation, onSearch }) {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-4 py-3">
           <p className="flex items-center gap-2 text-sm font-bold text-pine">
             <Ticket size={19} aria-hidden="true" />
-            {reservation.status === 'confirmed' ? 'Você tem uma vaga confirmada' : reservation.status === 'pending' ? 'Você tem um pedido aguardando confirmação' : 'Você tem uma reserva recente'}
+            {reservationMessages[reservation.status] ?? 'Você tem uma reserva recente'}
           </p>
           <div className="w-full sm:w-auto">
             <Action to="/reserva" appearance="secondary">Minha vaga</Action>

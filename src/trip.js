@@ -53,6 +53,10 @@ const dateLabel = new Intl.DateTimeFormat('pt-BR', {
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
+export function formatPrice(cents) {
+  return currency.format(cents / 100)
+}
+
 export function fortalezaNow(timestamp = Date.now()) {
   const parts = Object.fromEntries(localClock.formatToParts(new Date(timestamp)).map(({ type, value }) => [type, value]))
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` }
@@ -124,8 +128,8 @@ export function describeTrip(trip) {
         ...lot,
         mapLabel: lot.reservable ? 'B' : 'A',
         priceCents,
-        price: currency.format(priceCents / 100),
-        hourlyPrice: currency.format(lot.hourlyCents / 100),
+        price: formatPrice(priceCents),
+        hourlyPrice: formatPrice(lot.hourlyCents),
         openForTrip: !lot.opening || (startMinutes >= opens * 60 && endMinutes <= closes * 60),
         hoursLabel: lot.opening ? `${clockTime(opens)} às ${clockTime(closes)}` : '24 horas',
       }

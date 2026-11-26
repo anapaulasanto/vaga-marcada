@@ -4,25 +4,29 @@ import { CircleCheck, CircleHelp, Download, FlaskConical, Hourglass, RotateCcw }
 import { QRCodeSVG } from 'qrcode.react'
 import ParkingDetails from './ParkingDetails.jsx'
 import RouteAction from './RouteAction.jsx'
-import { isActive } from './demoReservation.js'
-import { describeTrip, durations, fortalezaNow, isPast, shiftTime } from './trip.js'
+import { isActive, paymentMethods } from './demoReservation.js'
+import { describeTrip, durations, formatPrice, fortalezaNow, isPast, shiftTime } from './trip.js'
 import { Action, BackLink, PageTitle } from './ui.jsx'
 
 const copy = {
   pending: ['Aguardando confirmação', 'Sua vaga ainda não está guardada. Aguarde o aceite do estacionamento.'],
+  awaiting_payment: ['Pagamento pendente', 'O estacionamento aceitou o pedido. Conclua o pagamento de teste para confirmar a vaga.'],
   confirmed: ['Vaga confirmada', 'Sua vaga está guardada para o período escolhido.'],
   declined: ['Pedido recusado', 'O estacionamento recusou o pedido. Você pode escolher outra opção.'],
   expired: ['Pedido expirado', 'O aceite não chegou dentro do prazo. Você pode buscar outra vaga.'],
+  payment_expired: ['Prazo de pagamento encerrado', 'O período para pagar terminou. Volte às opções para solicitar outra vaga.'],
   cancelled: ['Reserva cancelada', 'A vaga foi liberada na demonstração. Você já pode buscar outra opção.'],
   ended: ['Período encerrado', 'O horário previsto de saída já passou. Você pode consultar o resumo ou iniciar outra busca.'],
 }
 
 function ArrivalPass({ reservation, trip, lot }) {
+  const paid = reservation.payment?.status === 'approved' ? reservation.payment : null
   const receipt = [
     'VAGA MARCADA · COMPROVANTE DE DEMONSTRAÇÃO',
     lot.name,
     `Data e período: ${trip.date} · ${trip.period}`,
     `Total simulado: ${lot.price}`,
+    ...(paid ? [`Pagamento simulado aprovado: ${paymentMethods[paid.method]} · ${formatPrice(paid.amountCents)}`] : []),
     `Endereço: ${trip.destination.street}, Fortaleza`,
     `Código para mostrar ao atendente: ${reservation.code}`,
     'Este comprovante pertence à demonstração.',
@@ -41,6 +45,7 @@ function ArrivalPass({ reservation, trip, lot }) {
 
   return (
     <Card className="vm-card vm-card--arrival">
+      {paid && <p className="mb-3 text-sm font-extrabold text-pine">Pagamento simulado aprovado · {paymentMethods[paid.method]}</p>}
       <div className="arrival-ticket">
         <h2 className="text-sm font-bold text-muted">Mostre este código ao atendente</h2>
         <QRCodeSVG value={reservation.code} title="QR Code fictício da reserva" size={116} marginSize={4} className="mx-auto mt-2 rounded-lg border border-line" />
@@ -70,9 +75,11 @@ export default function Reservation({ reservation, trip, hasSearch, onStatus, on
   const [title, subtitle] = copy[status]
   const lot = trip.lots.find(lot => lot.reservable)
   const pending = status === 'pending'
+  const waitingPayment = status === 'awaiting_payment'
   const confirmed = status === 'confirmed'
   const active = isActive(reservation)
-  const StatusIcon = confirmed ? CircleCheck : pending ? Hourglass : CircleHelp
+  const paid = reservation.payment?.status === 'approved' ? reservation.payment : null
+  const StatusIcon = confirmed ? CircleCheck : active ? Hourglass : CircleHelp
   const lateUntil = shiftTime(reservation.trip.date, reservation.trip.time, lot.graceMinutes)
   const nextHours = reservation.trip.hours + 1
   const extendedTrip = panel === 'extend' && durations.includes(nextHours)
@@ -90,7 +97,9 @@ export default function Reservation({ reservation, trip, hasSearch, onStatus, on
     if (!canExtend) return
     onExtend(nextHours)
     setPanel(null)
-    setNotice('Período estendido na demonstração. Confira o novo horário e salve o comprovante atualizado.')
+    setNotice(paid
+      ? 'Pagamento adicional simulado e período estendido. Salve o comprovante atualizado.'
+      : 'Período estendido na demonstração. Salve o comprovante atualizado.')
   }
 
   return (
@@ -102,6 +111,9 @@ export default function Reservation({ reservation, trip, hasSearch, onStatus, on
         <PageTitle>{title}</PageTitle>
         <p className="mt-2 text-sm leading-relaxed font-semibold sm:text-base">{subtitle}</p>
         {pending && <p className="mt-2 text-sm font-bold">Prazo de resposta às {fortalezaNow(reservation.expiresAt).time}.</p>}
+        {reservation.payment?.status === 'refunded' && (
+          <p className="mt-2 text-sm font-bold">Estorno simulado de {formatPrice(reservation.payment.amountCents)}.</p>
+        )}
       </div>
 
       <div className="mt-4 grid gap-4">
@@ -109,11 +121,12 @@ export default function Reservation({ reservation, trip, hasSearch, onStatus, on
         {notice && <p role="status" className="rounded-xl bg-mist p-3 text-sm font-bold text-pine">{notice}</p>}
         <ParkingDetails trip={trip} lot={lot} />
 
+        {waitingPayment && <Action to="/pagamento">Continuar para pagamento</Action>}
         {pending && (
           <div className="grid gap-2 rounded-2xl border border-dashed border-[#bbc7ba] bg-white/65 p-4">
             <h2 className="font-extrabold">Testar a resposta do estacionamento</h2>
             <p className="text-sm leading-relaxed text-muted">Estes botões simulam o que o estacionamento poderia responder.</p>
-            <Action onClick={() => changeStatus('confirmed')}><FlaskConical size={18} aria-hidden="true" /> Simular aceite do estacionamento</Action>
+            <Action onClick={() => changeStatus('awaiting_payment')}><FlaskConical size={18} aria-hidden="true" /> Simular aceite do estacionamento</Action>
             <div className="grid gap-2 min-[430px]:grid-cols-2">
               <Action appearance="secondary" onClick={() => changeStatus('declined')}>Simular recusa</Action>
               <Action appearance="secondary" onClick={() => changeStatus('expired')}>Simular expiração</Action>
@@ -147,7 +160,8 @@ export default function Reservation({ reservation, trip, hasSearch, onStatus, on
                       {canExtend ? (
                         <>
                           <p>Mais uma hora por <strong>{lot.hourlyPrice}</strong>. Novo período <strong>{extendedTrip.period}</strong>.</p>
-                          <Action onClick={extend}>Confirmar extensão simulada</Action>
+                          {paid && <p>Forma de pagamento de teste: {paymentMethods[paid.method]}.</p>}
+                          <Action onClick={extend}>{paid ? 'Simular pagamento da extensão' : 'Confirmar extensão simulada'}</Action>
                         </>
                       ) : <p role="status">A extensão está indisponível para este período na demonstração.</p>}
                     </div>
@@ -157,7 +171,7 @@ export default function Reservation({ reservation, trip, hasSearch, onStatus, on
               <Action appearance="quiet" aria-expanded={panel === 'cancel'} onClick={() => setPanel(current => current === 'cancel' ? null : 'cancel')}>Cancelar reserva</Action>
               {panel === 'cancel' && (
                 <div className="grid gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-                  <p>Ao confirmar, a vaga será liberada na demonstração.</p>
+                  <p>{paid ? 'Ao confirmar, a vaga será liberada e o valor será estornado na simulação.' : 'Ao confirmar, a vaga será liberada na demonstração.'}</p>
                   <Action onClick={() => changeStatus('cancelled')}>Confirmar cancelamento</Action>
                   <Action appearance="secondary" onClick={() => setPanel(null)}>Manter reserva</Action>
                 </div>

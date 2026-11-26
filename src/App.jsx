@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Card } from '@radix-ui/themes'
 import { Clock3, MapPin, SquareParking } from 'lucide-react'
 import { HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { createReservation, currentReservation, initialState, isActive, readDemo, writeDemo } from './demoReservation.js'
+import { changeReservationStatus, createReservation, currentReservation, extendReservation, initialState, isActive, readDemo, simulatePayment, writeDemo } from './demoReservation.js'
 import Home from './Home.jsx'
 import ParkingDetails from './ParkingDetails.jsx'
 import ParkingOptions from './ParkingOptions.jsx'
+import Payment from './Payment.jsx'
 import Reservation from './Reservation.jsx'
 import RouteAction from './RouteAction.jsx'
 import { describeTrip, fortalezaNow, isPast, shiftTime } from './trip.js'
@@ -54,7 +55,7 @@ function Demo() {
   const reservation = currentReservation(demo.reservation, clock)
   const trip = describeTrip(search)
   const bookedTrip = describeTrip(reservation?.trip)
-  const reservationStatus = pathname === '/reserva' ? reservation?.status : null
+  const reservationStatus = pathname === '/reserva' || pathname === '/pagamento' ? reservation?.status : null
   const hasReservation = isActive(reservation)
   const reservationMatchesSearch = hasReservation && ['destination', 'date', 'time', 'hours']
     .every(field => reservation.trip[field] === search?.[field])
@@ -76,7 +77,7 @@ function Demo() {
       setClock(Date.now())
     }
     const polling = window.setInterval(updateClock, 15000)
-    const deadline = demo.reservation?.status === 'pending'
+    const deadline = ['pending', 'awaiting_payment'].includes(demo.reservation?.status)
       ? window.setTimeout(updateClock, Math.max(0, demo.reservation.expiresAt - Date.now()))
       : undefined
     window.addEventListener('focus', updateClock)
@@ -107,20 +108,23 @@ function Demo() {
     navigate('/reserva')
   }
 
+  function updateReservation(update) {
+    const now = Date.now()
+    setClock(now)
+    setDemo(current => ({ ...current, reservation: update(current.reservation, now) }))
+  }
+
   function changeStatus(status) {
-    const latest = currentReservation(demo.reservation)
-    if (latest?.status === 'pending' || (latest?.status === 'confirmed' && status === 'cancelled')) {
-      setDemo({ search, reservation: { ...latest, status } })
-    }
-    setClock(Date.now())
+    updateReservation((current, now) => changeReservationStatus(current, status, now))
+    if (status === 'awaiting_payment') navigate('/pagamento')
+  }
+
+  function pay(method, approved) {
+    updateReservation((current, now) => simulatePayment(current, method, approved, now))
   }
 
   function extend(hours) {
-    const latest = currentReservation(demo.reservation)
-    if (latest?.status !== 'confirmed') return
-    const updated = { ...latest.trip, hours }
-    if (!describeTrip(updated)?.lots.some(lot => lot.reservable && lot.openForTrip)) return
-    setDemo({ search, reservation: { ...latest, trip: updated } })
+    updateReservation((current, now) => extendReservation(current, hours, now))
   }
 
   function alternatives() {
@@ -157,6 +161,9 @@ function Demo() {
                 reservationMatchesSearch={reservationMatchesSearch} bookingClosed={bookingClosed} />
             : <Navigate replace to="/" />} />
           <Route path="/chegada" element={trip ? <Arrival trip={trip} /> : <Navigate replace to="/" />} />
+          <Route path="/pagamento" element={bookedTrip && reservation.status === 'awaiting_payment'
+            ? <Payment key={reservation.code} trip={bookedTrip} reservation={reservation} onPay={pay} />
+            : <Navigate replace to={bookedTrip ? '/reserva' : '/'} />} />
           <Route path="/reserva" element={bookedTrip
             ? <Reservation key={reservation.code} trip={bookedTrip} reservation={reservation} hasSearch={Boolean(trip)}
                 onStatus={changeStatus} onExtend={extend} onAlternatives={alternatives} onRestart={restart} />

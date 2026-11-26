@@ -87,7 +87,7 @@ export default function ParkingOptions({ trip, onSelect, hasReservation, reserva
                   {!lot.openForTrip ? 'O horário de funcionamento não cobre toda a permanência.'
                     : reservationWindowClosed ? 'Atualize o horário para solicitar uma reserva.'
                     : lot.reservable
-                    ? 'A vaga fica guardada após o estacionamento aceitar o pedido.'
+                    ? 'Após o aceite, conclua o pagamento de teste para confirmar a vaga.'
                     : 'Disponibilidade não informada. Consulte o atendente ao chegar.'}
                 </p>
                 <p className="mt-2 flex items-center gap-2 text-sm font-bold text-pine">

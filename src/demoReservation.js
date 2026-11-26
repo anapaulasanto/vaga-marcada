@@ -1,9 +1,11 @@
 import { describeTrip, fortalezaNow, isPast, shiftTime } from './trip.js'
 
 const storageKey = 'vaga-marcada.demo.v3'
-const validStatuses = ['pending', 'confirmed', 'declined', 'expired', 'cancelled', 'ended']
+const validStatuses = ['pending', 'awaiting_payment', 'confirmed', 'declined', 'expired', 'payment_expired', 'cancelled', 'ended']
 const responseWindow = 5 * 60 * 1000
+const paymentWindow = 10 * 60 * 1000
 export const initialState = { search: null, reservation: null }
+export const paymentMethods = { pix: 'Pix de teste', card: 'Cartão de teste' }
 
 export function createReservation(trip) {
   const random = new Uint8Array(4)
@@ -13,18 +15,65 @@ export function createReservation(trip) {
 }
 
 export function isActive(reservation) {
-  return ['pending', 'confirmed'].includes(reservation?.status)
+  return ['pending', 'awaiting_payment', 'confirmed'].includes(reservation?.status)
 }
 
 export function currentReservation(reservation, timestamp = Date.now()) {
   if (reservation?.status === 'pending' && timestamp >= reservation.expiresAt) {
     return { ...reservation, status: 'expired' }
   }
+  if (reservation?.status === 'awaiting_payment' && timestamp >= reservation.expiresAt) {
+    return { ...reservation, status: 'payment_expired' }
+  }
   if (reservation?.status === 'confirmed') {
     const end = shiftTime(reservation.trip.date, reservation.trip.time, reservation.trip.hours * 60)
-    if (isPast(end.date, end.time)) return { ...reservation, status: 'ended' }
+    if (isPast(end.date, end.time, fortalezaNow(timestamp))) return { ...reservation, status: 'ended' }
   }
   return reservation
+}
+
+export function changeReservationStatus(reservation, next, timestamp = Date.now()) {
+  const latest = currentReservation(reservation, timestamp)
+  if (latest?.status === 'pending') {
+    if (next === 'awaiting_payment') {
+      return { ...latest, status: next, expiresAt: timestamp + paymentWindow }
+    }
+    if (next === 'declined' || next === 'expired') return { ...latest, status: next }
+  }
+  if (next === 'cancelled' && isActive(latest)) {
+    const payment = latest.payment?.status === 'approved'
+      ? { ...latest.payment, status: 'refunded' }
+      : latest.payment
+    return { ...latest, status: 'cancelled', payment }
+  }
+  return latest
+}
+
+export function simulatePayment(reservation, method, approved, timestamp = Date.now()) {
+  const latest = currentReservation(reservation, timestamp)
+  if (latest?.status !== 'awaiting_payment' || !Object.hasOwn(paymentMethods, method)) return latest
+
+  const lot = describeTrip(latest.trip)?.lots.find(option => option.reservable)
+  if (!lot) return latest
+  return {
+    ...latest,
+    status: approved ? 'confirmed' : 'awaiting_payment',
+    payment: { method, status: approved ? 'approved' : 'declined', amountCents: lot.priceCents },
+  }
+}
+
+export function extendReservation(reservation, hours, timestamp = Date.now()) {
+  const latest = currentReservation(reservation, timestamp)
+  if (latest?.status !== 'confirmed' || hours !== latest.trip.hours + 1) return latest
+
+  const trip = { ...latest.trip, hours }
+  const lot = describeTrip(trip)?.lots.find(option => option.reservable && option.openForTrip)
+  if (!lot) return latest
+
+  const payment = latest.payment?.status === 'approved'
+    ? { ...latest.payment, amountCents: latest.payment.amountCents + lot.hourlyCents }
+    : latest.payment
+  return { ...latest, trip, payment }
 }
 
 function readStored(storage, key) {
