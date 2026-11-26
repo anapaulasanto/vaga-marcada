@@ -46,6 +46,3 @@ npm run build
 npm run preview
 ```
 
-## Créditos
-
-Desenvolvido por Ana Paula. O projeto aproveita a estrutura inicial de navegação e o padrão dos cartões do [Rota Segura](https://github.com/anapaulasanto/rota-segura), revisão `7fc66a8`. O fluxo de planejamento e reserva foi criado para o Vaga Marcada.
